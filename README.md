@@ -128,8 +128,8 @@ If a temporary load still shows a grayed Options button, check that
 ## Tests
 
 ```sh
-npm ci        # dev-only: jsdom for the renderer harness
-npm test      # node --test  (61 tests)
+npm ci        # dev-only: jsdom for the renderer harness (Node ^22.22.2, ^24.15 or >=26)
+npm test      # node --test  (89 tests)
 ```
 
 - `test/avatar-core.test.js` — pure logic: parsing, initials, all color modes,
