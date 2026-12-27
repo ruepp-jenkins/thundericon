@@ -17,6 +17,16 @@ test("parseBimiRecord tolerates spacing and case", () => {
   assert.equal(r.logoUrl, "https://x.io/a.svg");
 });
 
+test("parseBimiRecord reads the avatar preference, defaulting to brand", () => {
+  const pref = (tail) =>
+    B.parseBimiRecord("v=BIMI1; l=https://x.io/a.svg" + tail).avatarPreference;
+  assert.equal(pref("; avp=personal"), "personal");
+  assert.equal(pref("; AVP = Personal ;"), "personal");
+  assert.equal(pref("; avp=brand"), "brand");
+  assert.equal(pref("; avp=nonsense"), "brand");
+  assert.equal(pref(""), "brand");
+});
+
 test("parseBimiRecord returns null for non-BIMI records", () => {
   assert.equal(B.parseBimiRecord("v=spf1 include:_spf.x.io ~all"), null);
   assert.equal(B.parseBimiRecord(""), null);

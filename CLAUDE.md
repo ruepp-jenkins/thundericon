@@ -93,8 +93,10 @@ BIMI = a brand logo published in a DNS TXT record at `default._bimi.<domain>`, s
 
 Set `BIMI_DEBUG = true` at the top of `implementation.js` to trace the whole chain to the Error Console (Gravatar resolution logs through the same flag). The **Test BIMI…** tool (`options/bimi-test.*`) runs the same DNS/parse/fetch path without the DMARC gate and shows a step-by-step log.
 
+**Photo vs. logo** (`decorate`): when both exist, the domain's `avp=` tag decides — `brand` (the default when absent or invalid) shows the logo, `personal` the Gravatar photo. With `bimiRespectAvatarPreference` off, the photo always wins. While BIMI is still pending a resolved photo is held back (initials) to avoid a photo→logo flash, so a *negative* BIMI answer must also re-enqueue rows. The host passes `(logo, avp)` to the callback as two strings, and cached logos without `avp` count as stale. The local-part selectors (`lps=`) of the BIMI draft are not supported.
+
 ### Gravatar resolution pipeline
-Gravatar = a sender's self-published profile photo, fetched from `https://gravatar.com/avatar/<md5(lowercased email)>?s=80&d=404` (`d=404` ⇒ HTTP 404 = "no photo"). It is **opt-in and off by default** (a lookup sends a hash of the sender address to gravatar.com) and **takes precedence over BIMI** (renderer order: Gravatar photo > BIMI logo > initials). Much simpler than BIMI — no DNS, no DMARC, no base-domain:
+Gravatar = a sender's self-published profile photo, fetched from `https://gravatar.com/avatar/<md5(lowercased email)>?s=80&d=404` (`d=404` ⇒ HTTP 404 = "no photo"). It is **opt-in and off by default** (a lookup sends a hash of the sender address to gravatar.com) and competes with BIMI as described under *Photo vs. logo* below. Much simpler than BIMI — no DNS, no DMARC, no base-domain:
 
 1. Renderer requests per message (keyed by message-id, cached in `gravatarByMsg`) via the `__thundericonHost.resolveGravatar(email, cb)` bridge; skips folders configured in `gravatarSkipFolders`.
 2. Host `_resolveGravatar(email)`: normalize+MD5 (`src/gravatar-core.js` → `ThundericonGravatar.hashEmail`) → email-keyed cache (TTL via the shared `ThundericonBimi.isFresh`, default `gravatarRefreshHours = 168` / 1 week) → fresh resolve.
@@ -116,6 +118,6 @@ Everything in `_expandAttachments` (`#attachmentList`, `#attachmentToggle`, `tog
 - `test/avatar-core.test.js`, `test/bimi-core.test.js` — pure logic (initials, colors, BIMI record parsing, base-domain, DNS wireformat encode/decode/base64url).
 - `test/gravatar-core.test.js` — pure logic (MD5 vectors + Node-crypto cross-check, email normalization, the documented Gravatar hash example, avatar URL, standard base64).
 - `test/config.test.js` — defaults, storage round-trip + merge, change subscription (storage mocked).
-- `test/renderer.test.js` — drives `avatar-renderer.js` against a **jsdom** `about:3pane`: badge rendering, no duplicates, virtualized-row recycling, BIMI/Gravatar image swap-in, Gravatar-over-BIMI precedence, DMARC gate, folder skipping, `destroy()`.
+- `test/renderer.test.js` — drives `avatar-renderer.js` against a **jsdom** `about:3pane`: badge rendering, no duplicates, virtualized-row recycling, BIMI/Gravatar image swap-in, photo-vs-logo (`avp`) precedence, DMARC gate, folder skipping, `destroy()`.
 
 The privileged experiment (`api/threadpane/implementation.js`) is **not** unit-testable — it needs Gecko. Verify those changes in a live Thunderbird (temporary load + Test BIMI / Test Gravatar / Error Console; for attachment auto-expand, open a message with attachments and confirm the list is expanded).

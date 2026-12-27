@@ -382,6 +382,16 @@
             <code>disneyplus.com</code>. Helps brands that send from subdomains
             but publish BIMI only on their main domain.
           </p>
+          <label class="row switch">
+            <input type="checkbox" id="bimiRespectAvatarPreference" />
+            <span>Follow the domain's avatar preference</span>
+          </label>
+          <p class="hint">
+            Matters when a sender has both a Gravatar photo and a brand logo:
+            the logo is shown unless the domain's BIMI record asks for personal
+            photos (<code>avp=personal</code>). Turn off to always prefer the
+            photo.
+          </p>
           <label class="row">
             <span>Refresh logos every</span>
             <select id="bimiRefreshHours">
@@ -460,8 +470,9 @@
         <p class="hint">
           When a sender has a <a href="https://gravatar.com" target="_blank"
           rel="noopener noreferrer">Gravatar</a> profile photo for their address,
-          show it in place of the initials; everyone else keeps initials. Profile
-          photos take precedence over BIMI brand logos. A lookup sends a hash of
+          show it in place of the initials; everyone else keeps initials. If there
+          is also a BIMI brand logo, the domain's avatar preference decides (see
+          the BIMI settings). A lookup sends a hash of
           the sender's email address to gravatar.com, so this is off by default.
         </p>
 

@@ -42,9 +42,12 @@ tree, in both **Table** and **Cards** layouts, without blocking the main thread.
   cached per domain and persisted across restarts. Optional "base-domain only"
   lookup (so `mail2.disneyplus.com` resolves `disneyplus.com`) and per-folder
   skips (Sent, Drafts, Junk, …).
+  If a sender also has a Gravatar photo, the record's avatar preference
+  decides: the logo is shown unless it says `avp=personal`. This can be turned
+  off to always prefer the photo.
 - **Gravatar profile photos, opt-in.** When a sender has a [Gravatar](https://gravatar.com)
-  photo for their address, it replaces the initials — and **takes precedence over
-  a BIMI logo** if both exist. A lookup sends a hash of the sender's address to
+  photo for their address, it replaces the initials (see above for senders that
+  also have a BIMI logo). A lookup sends a hash of the sender's address to
   gravatar.com, so it is **off by default**. Results — *including "no photo"* — are
   cached per address and persisted, with a long default refresh (1 week, since
   Gravatars change rarely) and the same per-folder skips. A built-in **Test
@@ -61,7 +64,7 @@ tree, in both **Table** and **Cards** layouts, without blocking the main thread.
 | --- | --- |
 | `manifest.json` | MV3, registers the experiment, background, and options. |
 | `api/threadpane/` | Privileged **Experiment API** — the only way to reach `about:3pane` / `about:message`. Injects the renderer + CSS, relays config, resolves BIMI logos (DoH + DMARC + SVG fetch) and Gravatar photos (MD5 + image fetch) with caching, auto-expands the message reader's attachment list, and tears down cleanly. |
-| `injected/avatar-renderer.js` | Runs inside `about:3pane`: observer, idle batching, recycle-aware decoration, per-message BIMI/Gravatar requests (Gravatar > BIMI > initials). |
+| `injected/avatar-renderer.js` | Runs inside `about:3pane`: observer, idle batching, recycle-aware decoration, per-message BIMI/Gravatar requests (photo or logo by the BIMI `avp` tag, else initials). |
 | `injected/avatars.css` | Badge styling, driven entirely by CSS custom properties. |
 | `src/avatar-core.js` | Shared, pure logic: initials + color (used by renderer **and** options preview). |
 | `src/bimi-core.js` | Shared, pure BIMI logic: record parsing, DMARC-pass check, base-domain reduction, DNS-wireformat encode/decode. |
@@ -129,7 +132,7 @@ If a temporary load still shows a grayed Options button, check that
 
 ```sh
 npm ci        # dev-only: jsdom for the renderer harness (Node ^22.22.2, ^24.15 or >=26)
-npm test      # node --test  (89 tests)
+npm test      # node --test  (93 tests)
 ```
 
 - `test/avatar-core.test.js` — pure logic: parsing, initials, all color modes,
@@ -142,8 +145,8 @@ npm test      # node --test  (89 tests)
   subscription (storage mocked).
 - `test/renderer.test.js` — drives `avatar-renderer.js` against a **jsdom**
   `about:3pane`: badge rendering, **no duplicates**, **virtualized-row recycling**,
-  idempotency, layout toggles, BIMI/Gravatar image swap-in, **Gravatar-over-BIMI
-  precedence**, the DMARC gate, folder skipping, the `gDBView` scraping fallback,
+  idempotency, layout toggles, BIMI/Gravatar image swap-in, **photo-vs-logo
+  precedence** (`avp`), the DMARC gate, folder skipping, the `gDBView` scraping fallback,
   **unread-emphasis marker classes (Cards only) + live read/unread flip**,
   enable/disable, and clean `destroy()`.
 

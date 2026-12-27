@@ -14,7 +14,7 @@
 
   /**
    * Parse a BIMI TXT record string into its tags.
-   * @returns {{version:string, logoUrl:string, vmcUrl:string}|null}
+   * @returns {{version:string, logoUrl:string, vmcUrl:string, avatarPreference:string}|null}
    *          logoUrl is "" when the domain declined or it isn't a valid https URL.
    */
   function parseBimiRecord(txt) {
@@ -42,7 +42,12 @@
     if (!logoUrl || !/^https:\/\/\S+$/i.test(logoUrl)) {
       logoUrl = "";
     }
-    return { version: "BIMI1", logoUrl, vmcUrl: (tags.a || "").trim() };
+    // `avp=` (Avatar Preference): does the domain owner want a sender's personal
+    // photo ("personal") or the brand logo ("brand") shown when both exist?
+    // Absent means "brand"; the BIMI draft says other values are ignored.
+    const avatarPreference =
+      (tags.avp || "").toLowerCase() === "personal" ? "personal" : "brand";
+    return { version: "BIMI1", logoUrl, vmcUrl: (tags.a || "").trim(), avatarPreference };
   }
 
   /**

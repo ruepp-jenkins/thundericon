@@ -903,34 +903,72 @@ test("renders a Gravatar photo when the host resolves one, initials otherwise", 
   assert.ok(!plainBadge.classList.contains("ti-avatar--photo"));
 });
 
-test("Gravatar photo takes precedence over a BIMI logo when both resolve", async () => {
+// Renders one sender that has both a photo and a logo, returns its badge.
+async function renderBoth(avp, settings) {
   const { window, doc, tbody, authors } = setup();
-  const PHOTO = "data:image/png;base64,photo";
-  const LOGO = "data:image/svg+xml,logo";
   window.__thundericonHost = {
     resolveGravatar(email, cb) {
-      cb(PHOTO);
+      cb("data:image/png;base64,photo");
     },
     resolveBimi(domain, hdr, cb) {
-      cb(LOGO);
+      cb("data:image/svg+xml,logo", avp);
     }
   };
   const cfg = gravatarConfig();
-  cfg.settings.bimiEnabled = true;
+  Object.assign(cfg.settings, { bimiEnabled: true }, settings);
   window.__thundericon.apply(JSON.stringify(cfg));
 
   authors[0] = "Both Co <hi@both.test>";
   const row = addRow(doc, { index: 0 });
   tbody.appendChild(row);
 
-  await waitFor(() => row.querySelector(".ti-avatar--photo img"));
+  await waitFor(() => row.querySelector(".ti-avatar img"));
   await settle();
-
-  const badge = row.querySelector(".ti-avatar");
-  assert.ok(badge.classList.contains("ti-avatar--photo"), "shows the photo");
-  assert.ok(!badge.classList.contains("ti-avatar--bimi"), "not the logo");
-  assert.equal(badge.querySelector("img").getAttribute("src"), PHOTO);
   assert.equal(row.querySelectorAll(".ti-avatar").length, 1);
+  return row.querySelector(".ti-avatar");
+}
+
+test("shows the BIMI logo over a Gravatar photo by default (avp=brand)", async () => {
+  const badge = await renderBoth("brand");
+  assert.ok(badge.classList.contains("ti-avatar--bimi"));
+  assert.ok(!badge.classList.contains("ti-avatar--photo"));
+});
+
+test("shows the Gravatar photo when the domain says avp=personal", async () => {
+  const badge = await renderBoth("personal");
+  assert.ok(badge.classList.contains("ti-avatar--photo"));
+  assert.ok(!badge.classList.contains("ti-avatar--bimi"));
+});
+
+test("always prefers the photo when the avp preference is ignored", async () => {
+  const badge = await renderBoth("brand", { bimiRespectAvatarPreference: false });
+  assert.ok(badge.classList.contains("ti-avatar--photo"));
+});
+
+test("holds the photo back until BIMI answers, then shows it if there is no logo", async () => {
+  const { window, doc, tbody, authors } = setup();
+  let answerBimi = null;
+  window.__thundericonHost = {
+    resolveGravatar(email, cb) {
+      cb("data:image/png;base64,photo");
+    },
+    resolveBimi(domain, hdr, cb) {
+      answerBimi = cb;
+    }
+  };
+  const cfg = gravatarConfig();
+  cfg.settings.bimiEnabled = true;
+  window.__thundericon.apply(JSON.stringify(cfg));
+
+  authors[0] = "Slow Co <hi@slow.test>";
+  const row = addRow(doc, { index: 0 });
+  tbody.appendChild(row);
+  await waitFor(() => answerBimi);
+  await settle();
+  assert.equal(row.querySelector(".ti-avatar img"), null, "initials while pending");
+
+  answerBimi(null);
+  await waitFor(() => row.querySelector(".ti-avatar--photo img"));
 });
 
 test("falls back to the BIMI logo when there is no Gravatar photo", async () => {

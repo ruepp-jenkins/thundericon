@@ -99,6 +99,9 @@
       // the exact From domain, e.g. resolve test@trx.mail2.disneyplus.com against
       // disneyplus.com. Lets a brand's subdomains share one published logo.
       bimiBaseDomainOnly: true,
+      // When a sender has both a Gravatar photo and a BIMI logo, follow the
+      // domain's `avp` tag (logo unless it says "personal"). Off: photo wins.
+      bimiRespectAvatarPreference: true,
       // TXT lookups use Thunderbird's resolver first, then DNS-over-HTTPS (the
       // OS resolver can't do TXT). Which DoH provider to use for that fallback:
       // adguard-family | cloudflare-family | opendns-family | adguard | cloudflare |

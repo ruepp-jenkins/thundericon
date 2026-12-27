@@ -63,11 +63,12 @@
   // null (resolved, no logo → initials). The privileged experiment owns the real
   // DNS/SVG cache; this just avoids re-crossing the bridge for a known message.
   let bimiEnabled = false;
-  let bimiByMsg = new Map(); // messageId -> dataURL string | null
+  let bimiByMsg = new Map(); // messageId -> { logo, avp } | null
   let bimiPendingMsg = new Set(); // messageId currently being resolved
 
   // Gravatar: like BIMI, resolution is async and per-message, but keyed on the
-  // sender address (the host hashes it). Photos take precedence over BIMI logos.
+  // sender address (the host hashes it). Whether a photo or a BIMI logo wins when
+  // both exist is decided in decorate() (BIMI `avp` tag).
   let gravatarEnabled = false;
   let gravatarByMsg = new Map(); // messageId -> dataURL string | null
   let gravatarPendingMsg = new Set(); // messageId currently being resolved
@@ -351,17 +352,24 @@
     const bimiOn = bimiEnabled && !folderSkipped(hdr, settings.bimiSkipFolders);
 
     // Pick the image to show for this specific message, if already resolved.
-    // Precedence: Gravatar photo > BIMI logo > initials. A map entry whose value
-    // is null means "resolved, nothing to show" → fall through to the next source.
+    // A map entry whose value is null means "resolved, nothing to show" → fall
+    // through to the next source. With both a photo and a logo, the domain's
+    // BIMI `avp` tag decides ("brand" unless it says "personal"); with that
+    // setting off, the photo always wins.
     const msgId = hdr && hdr.messageId ? hdr.messageId : "";
+    const respectAvp = settings.bimiRespectAvatarPreference !== false;
+    const photo = gravatarOn && msgId ? gravatarByMsg.get(msgId) : null;
+    const brand = bimiOn && msgId ? bimiByMsg.get(msgId) : null;
     let img = null;
     let kind = "";
-    if (gravatarOn && msgId && gravatarByMsg.get(msgId)) {
-      img = gravatarByMsg.get(msgId);
-      kind = "photo";
-    } else if (bimiOn && msgId && bimiByMsg.get(msgId)) {
-      img = bimiByMsg.get(msgId);
+    if (brand && (!photo || (respectAvp && brand.avp !== "personal"))) {
+      img = brand.logo;
       kind = "bimi";
+    } else if (photo && !(respectAvp && bimiOn && bimiPendingMsg.has(msgId))) {
+      // (While BIMI is still unanswered the photo is held back, so it doesn't
+      // flash up only to be replaced by the logo.)
+      img = photo;
+      kind = "photo";
     }
 
     // Signature folds in which image we render, so an async image arriving
@@ -485,16 +493,16 @@
     }
     bimiPendingMsg.add(msgId);
     try {
-      host.resolveBimi(domain, hdr, (dataUrl) => {
+      host.resolveBimi(domain, hdr, (dataUrl, avp) => {
         bimiPendingMsg.delete(msgId);
         if (!bimiEnabled) {
           return; // disabled while in flight
         }
-        bimiByMsg.set(msgId, dataUrl || null);
-        // Only a positive result changes what is on screen (rows show initials by
-        // default); re-enqueue so the matching row swaps in its logo. Idle-batched
-        // and deduped, so this stays cheap and converges once all are cached.
-        if (dataUrl) {
+        bimiByMsg.set(msgId, dataUrl ? { logo: dataUrl, avp } : null);
+        // What is on screen changes with a logo, or when a photo was held back
+        // waiting for this answer; re-enqueue so the matching row swaps it in.
+        // Idle-batched and deduped, so this stays cheap and converges.
+        if (dataUrl || gravatarByMsg.get(msgId)) {
           enqueueAllRows();
         }
       });

@@ -138,7 +138,7 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
       this._renderers = new Set(); // about:3pane content windows we injected into
       this._winCleanups = new WeakMap(); // window -> cleanup fn
       this._started = false;
-      this._bimiCache = new Map(); // domain -> { status, logo, ts }
+      this._bimiCache = new Map(); // domain -> { status, logo, avp, ts }
       this._bimiInflight = new Map(); // domain -> Promise (coalesce concurrent lookups)
       this._dmarcCache = new Map(); // messageId -> bool (session only)
       this._bimiLoaded = false;
@@ -399,9 +399,11 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
       cw.__thundericonHost = {
         resolveBimi: (domain, msgHdr, cb) => {
           this._resolveBimi(domain, msgHdr).then(
-            (logo) => {
+            (found) => {
               try {
-                cb(logo);
+                // Passed as two strings: an object would not cross cleanly
+                // into the content window's compartment.
+                cb(found && found.logo, found && found.avp);
               } catch (e) {
                 /* renderer gone */
               }
@@ -771,6 +773,7 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
       out(
         "Parsed → version=" + rec.version +
         ", logo=" + (rec.logoUrl || "(none)") +
+        ", avp=" + rec.avatarPreference +
         ", vmc=" + (rec.vmcUrl || "(none)")
       );
       if (!rec.logoUrl) {
@@ -828,13 +831,19 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
       // TTL). Negative results are cached too, so a sender without BIMI is looked
       // up once per refresh window rather than once per message.
       const entry = this._bimiCache.get(domain);
-      if (entry && Bimi.isFresh(entry.ts, settings.bimiRefreshHours, Date.now())) {
+      // A logo cached before `avp` was recorded is looked up again, so that a
+      // "personal" preference doesn't stay unnoticed until the TTL runs out.
+      if (
+        entry &&
+        (entry.status !== "ok" || entry.avp) &&
+        Bimi.isFresh(entry.ts, settings.bimiRefreshHours, Date.now())
+      ) {
         this._blog(domain, "→ cache hit:", entry.status);
-        return entry.status === "ok" ? entry.logo : null;
+        return entry.status === "ok" ? { logo: entry.logo, avp: entry.avp } : null;
       }
       // Cache miss: resolve fresh (coalesced per domain — see _resolveDomainFresh).
       const fresh = await this._resolveDomainFresh(domain);
-      return fresh.status === "ok" ? fresh.logo : null;
+      return fresh.status === "ok" ? { logo: fresh.logo, avp: fresh.avp } : null;
     } catch (e) {
       this._blog("resolve error:", e && e.message ? e.message : e);
       return null;
@@ -853,9 +862,10 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
     }
     const promise = (async () => {
       // Resolve fresh: DNS TXT -> logo URL -> SVG -> data URL.
-      const logo = await this._fetchBimiLogo(domain);
+      const found = await this._fetchBimiLogo(domain);
+      const logo = found && found.logo;
       const fresh = logo
-        ? { status: "ok", logo, ts: Date.now() }
+        ? { status: "ok", logo, avp: found.avp, ts: Date.now() }
         : { status: "none", logo: null, ts: Date.now() };
       this._bimiCache.set(domain, fresh);
       this._blog(domain, "→ resolved:", fresh.status, logo ? "(logo shown)" : "(no logo)");
@@ -888,7 +898,8 @@ var threadPaneAvatars = class extends ExtensionCommon.ExtensionAPI {
     if (!rec || !rec.logoUrl) {
       return null;
     }
-    return this._fetchSvgDataUrl(rec.logoUrl);
+    const logo = await this._fetchSvgDataUrl(rec.logoUrl);
+    return logo ? { logo, avp: rec.avatarPreference } : null;
   }
 
   // The DoH provider to use for TXT, per user settings. Returns a descriptor

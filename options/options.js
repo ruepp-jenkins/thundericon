@@ -207,6 +207,7 @@ function populate() {
 
   $("bimiEnabled").checked = s.bimiEnabled === true;
   $("bimiBaseDomainOnly").checked = s.bimiBaseDomainOnly === true;
+  $("bimiRespectAvatarPreference").checked = s.bimiRespectAvatarPreference !== false;
   $("bimiRefreshHours").value = String(s.bimiRefreshHours || 168);
   $("bimiDohProvider").value = s.bimiDohProvider || "adguard-family";
   $("bimiDohCustomUrl").value = s.bimiDohCustomUrl || "";
@@ -243,7 +244,7 @@ function wire() {
     "unreadFillMode", "unreadFillColor", "unreadRowStrength",
     "unreadSubjectColorEnabled", "unreadSubjectColor",
     "attachmentsAutoExpand",
-    "bimiEnabled", "bimiBaseDomainOnly",
+    "bimiEnabled", "bimiBaseDomainOnly", "bimiRespectAvatarPreference",
     "bimiRefreshHours", "bimiDohProvider", "bimiDohCustomUrl",
     "gravatarEnabled", "gravatarRefreshHours"
   ];
@@ -393,6 +394,7 @@ function collectScalars() {
   s.attachmentsAutoExpand = $("attachmentsAutoExpand").checked;
   s.bimiEnabled = $("bimiEnabled").checked;
   s.bimiBaseDomainOnly = $("bimiBaseDomainOnly").checked;
+  s.bimiRespectAvatarPreference = $("bimiRespectAvatarPreference").checked;
   s.bimiRefreshHours = parseInt($("bimiRefreshHours").value, 10) || 168;
   s.bimiDohProvider = $("bimiDohProvider").value;
   s.bimiDohCustomUrl = $("bimiDohCustomUrl").value.trim();
@@ -657,6 +659,7 @@ function updateEnabledState() {
 function updateBimiState() {
   const on = $("bimiEnabled").checked;
   $("bimiBaseDomainOnly").disabled = !on;
+  $("bimiRespectAvatarPreference").disabled = !on;
   $("bimiRefreshHours").disabled = !on;
   $("bimiDohProvider").disabled = !on;
   $("bimiClear").disabled = !on;
